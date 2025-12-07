@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>プレイスカルプト</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <style>
+        /* --- Base Styles --- */
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: "Helvetica Neue", sans-serif; touch-action: none; color: #ddd; user-select: none; font-size: 12px; }
+        canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+        input, button { font-family: inherit; }
+
+        /* --- UI Overlay --- */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+        .pointer-auto { pointer-events: auto; }
+
+        .panel { background: rgba(30,30,30,0.94); backdrop-filter: blur(8px); border: 1px solid #444; border-radius: 8px; padding: 8px; margin: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.6); }
+        
+        button { background: #444; color: #fff; border: 1px solid #555; padding: 6px 10px; border-radius: 4px; cursor: pointer; transition: 0.1s; display: flex; align-items: center; justify-content: center; gap: 4px; font-weight: 500; white-space: nowrap; }
+        button:hover { background: #505050; }
+        button:active, button.active { background: #e67e22; border-color: #d35400; color: white; }
+        button.danger { background: #c0392b; border-color: #922b21; }
+        button.sm { padding: 3px 8px; font-size: 11px; }
+        button.icon-btn { padding: 6px; font-size: 16px; line-height: 1; min-width: 32px; }
+
+        input[type=number] { width: 50px; background: #222; border: 1px solid #555; color: #fff; padding: 2px 4px; border-radius: 3px; }
+        input[type=range] { width: 100%; height: 6px; accent-color: #e67e22; cursor: pointer; }
+        input[type=color] { border: none; width: 24px; height: 24px; background: none; padding: 0; cursor: pointer; }
+        input[type=checkbox] { width: 14px; height: 14px; accent-color: #e67e22; cursor: pointer; vertical-align: middle; }
+        
+        .label { font-size: 11px; color: #aaa; display: block; margin-bottom: 2px; }
+        .flex-row { display: flex; gap: 4px; align-items: center; overflow-x: auto; }
+        .flex-col { display: flex; flex-direction: column; gap: 6px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+        .hr { height: 1px; background: #444; margin: 4px 0; }
+
+        /* --- Top Bar --- */
+        #top-bar { display: flex; justify-content: space-between; align-items: center; height: 40px; padding: 0 5px; }
+        #mode-switcher { display: flex; gap: 2px; background: #222; border-radius: 4px; padding: 2px; }
+        #mode-switcher button { border: none; background: transparent; padding: 4px 8px; font-size: 11px; }
+        #mode-switcher button.active { background: #555; font-weight: bold; }
+
+        /* --- Sidebars --- */
+        .sidebar { position: absolute; top: 50px; bottom: 85px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; transition: 0.3s; z-index: 10; width: 240px; }
+        
+        #sidebar-left { left: -260px; transition: left 0.3s; }
+        #sidebar-left.open { left: 5px; }
+        #outliner-list { display: flex; flex-direction: column; gap: 2px; min-height: 50px; background: #222; border-radius: 4px; padding: 2px; }
+        .outliner-item { display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 3px; cursor: pointer; color: #ccc; }
+        .outliner-item:hover { background: #333; }
+        .outliner-item.selected { background: #3c3c3c; border: 1px solid #e67e22; color: #fff; }
+
+        #sidebar-right { right: 5px; width: 250px; }
+        .tabs { display: flex; gap: 2px; margin-bottom: 5px; }
+        .tabs button { flex: 1; border-radius: 4px 4px 0 0; border-bottom: none; background: #333; opacity: 0.7; }
+        .tabs button.active { background: rgba(30,30,30,0.92); opacity: 1; border-bottom: 2px solid #e67e22; }
+        .tab-content { display: none; flex-direction: column; gap: 8px; }
+        .tab-content.show { display: flex; }
+
+        .prop-group { background: rgba(0,0,0,0.2); border-radius: 4px; padding: 6px; border: 1px solid #444; }
+        .prop-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 4px; }
+        
+        #modifier-stack { display: flex; flex-direction: column; gap: 6px; }
+        .mod-item { background: #282828; border: 1px solid #555; border-radius: 4px; overflow: hidden; }
+        .mod-header { display: flex; align-items: center; gap: 5px; padding: 4px; background: #333; border-bottom: 1px solid #444; }
+        .mod-body { padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+
+        /* --- Bottom Bar --- */
+        #bottom-bar { display: flex; flex-direction: column; gap: 4px; width: 100%; align-items: center; padding-bottom: 20px; }
+        .tool-strip { display: none; gap: 8px; background: rgba(0,0,0,0.85); padding: 8px 12px; border-radius: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .tool-strip.active { display: flex; }
+
+        .switch-toggle { display: flex; background: #333; border-radius: 10px; overflow: hidden; border: 1px solid #555; }
+        .switch-toggle button { border: none; background: none; border-radius: 0; padding: 4px 8px; font-size: 10px; color: #888; }
+        .switch-toggle button.active { background: #e67e22; color: #fff; font-weight: bold; }
+
+        #toast { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.9); color: white; padding: 10px 20px; border-radius: 6px; display: none; z-index: 9999; font-weight: bold; border: 1px solid #555; pointer-events: none; }
+        
+        /* Edit Mode Alert */
+        #edit-alert { display: none; background: #e67e22; color: #000; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; margin-bottom: 5px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <input type="file" id="file-input" accept=".glb,.gltf" style="display: none;">
+    <input type="file" id="tex-input" accept="image/*" style="display: none;">
+
+    <div id="ui-layer">
+        <div id="top-bar" class="panel pointer-auto" style="margin: 0; border-radius: 0;">
+            <div class="flex-row">
+                <button class="icon-btn" onclick="window.app.toggleOutliner()">☰</button>
+                <div style="width:1px; background:#555; height:20px; margin:0 5px;"></div>
+                <button class="icon-btn" onclick="window.app.undo()" title="元に戻す (Ctrl+Z)">↩</button>
+                <button class="icon-btn" onclick="window.app.redo()" title="やり直し (Ctrl+Y)">↪</button>
+            </div>
+            <div id="mode-switcher">
+                <button class="active" onclick="window.app.setMode('object')">オブジェ</button>
+                <button onclick="window.app.setMode('edit')">編集(メッシュ)</button>
+                <button onclick="window.app.setMode('sculpt')">スカルプト</button>
+            </div>
+            <div class="flex-row">
+                <button class="icon-btn" onclick="window.app.importGLB()">📂</button>
+                <button class="icon-btn" onclick="window.app.exportGLB()">💾</button>
+            </div>
+        </div>
+
+        <div id="sidebar-left" class="sidebar panel">
+            <div class="flex-row" style="justify-content: space-between;">
+                <span class="label" style="font-weight:bold; color:#fff;">アウトライナー</span>
+                <button class="sm danger" onclick="window.app.deleteSelected()">削除</button>
+            </div>
+            <div id="outliner-list"></div>
+        </div>
+
+        <div id="sidebar-right" class="sidebar panel" style="padding:0; background:none; border:none; box-shadow:none; overflow:visible;">
+            <div class="tabs pointer-auto">
+                <button id="tab-btn-prop" class="active" onclick="window.app.setTab('prop')">属性</button>
+                <button id="tab-btn-mod" onclick="window.app.setTab('mod')">変形</button>
+                <button id="tab-btn-mat" onclick="window.app.setTab('mat')">素材</button>
+            </div>
+
+            <div id="tab-prop" class="tab-content show panel pointer-auto">
+                <div class="prop-group">
+                    <div class="label" style="color:#e67e22; font-weight:bold;">トランスフォーム</div>
+                    <div class="prop-row"><span>位置</span><input type="number" id="t-px" step="0.1"><input type="number" id="t-py" step="0.1"><input type="number" id="t-pz" step="0.1"></div>
+                    <div class="prop-row"><span>回転</span><input type="number" id="t-rx" step="5"><input type="number" id="t-ry" step="5"><input type="number" id="t-rz" step="5"></div>
+                    <div class="prop-row"><span>拡大</span><input type="number" id="t-sx" step="0.1"><input type="number" id="t-sy" step="0.1"><input type="number" id="t-sz" step="0.1"></div>
+                    <button class="sm" style="width:100%; margin-top:4px;" onclick="window.app.setOriginToCenter()">◎ 原点を重心へ移動</button>
+                </div>
+                <div class="prop-group">
+                    <div class="label">操作</div>
+                    <div class="flex-row">
+                        <button class="sm" style="flex:1;" onclick="window.app.duplicateMesh()">複製</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-mod" class="tab-content panel pointer-auto">
+                <div id="edit-alert">編集モード中: モディファイア無効</div>
+                <div class="label" style="font-weight:bold;">モディファイア</div>
+                <div class="grid-3">
+                    <button class="sm" onclick="window.app.addModifier('mirror')">ミラー</button>
+                    <button class="sm" onclick="window.app.addModifier('smooth')">スムース</button>
+                    <button class="sm" onclick="window.app.addModifier('solidify')">厚み</button>
+                    <button class="sm" onclick="window.app.addModifier('bend')">曲げ</button>
+                    <button class="sm" onclick="window.app.addModifier('twist')">ねじり</button>
+                    <button class="sm" onclick="window.app.addModifier('fat')">膨張</button>
+                </div>
+                <div class="hr"></div>
+                <div id="modifier-stack"></div>
+            </div>
+
+            <div id="tab-mat" class="tab-content panel pointer-auto">
+                <div class="prop-group">
+                    <div class="label">ベースカラー</div>
+                    <div class="flex-row"><input type="color" id="mat-color" value="#888888"><span style="flex:1;"></span><button class="sm" onclick="window.app.toggleWireframe()">ワイヤー表示</button></div>
+                </div>
+                <div class="prop-group">
+                    <div class="label">テクスチャ画像</div>
+                    <div class="flex-row"><button class="sm" style="flex:1;" onclick="document.getElementById('tex-input').click()">画像読込...</button><button class="sm danger" onclick="window.app.removeTexture()">×</button></div>
+                </div>
+                
+                <div class="prop-group">
+                    <div class="label">描画方向 (面)</div>
+                    <div class="switch-toggle" style="width:100%">
+                        <button onclick="window.app.setSide('Front')" id="side-front" class="active" style="flex:1">外(表)</button>
+                        <button onclick="window.app.setSide('Back')" id="side-back" style="flex:1">内(裏)</button>
+                        <button onclick="window.app.setSide('Double')" id="side-double" style="flex:1">両面</button>
+                    </div>
+                </div>
+
+                <div class="prop-group">
+                    <div class="label">発光 / 透明度 / 質感</div>
+                    <div class="flex-col">
+                        <div class="flex-row"><span style="width:50px;">発光</span><input type="color" id="mat-emit-col" value="#000000"><input type="range" id="mat-emit-str" min="0" max="5" step="0.1" value="0"></div>
+                        <div class="flex-row"><span style="width:50px;">透明</span><input type="range" id="mat-opacity" min="0" max="1" step="0.05" value="1"></div>
+                        <div class="flex-row"><span style="width:50px;">金属</span><input type="range" id="mat-metal" min="0" max="1" step="0.1" value="0"></div>
+                        <div class="flex-row"><span style="width:50px;">粗さ</span><input type="range" id="mat-rough" min="0" max="1" step="0.1" value="0.5"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="bottom-bar" class="pointer-auto">
+            <div id="info-text" style="font-size: 11px; color: #aaa; text-shadow: 1px 1px 1px black;">Object Mode</div>
+
+            <div id="tools-object" class="tool-strip active scroll-x">
+                <div class="switch-toggle">
+                    <button id="poly-low" onclick="window.app.setPolyMode('low')">Low</button>
+                    <button id="poly-high" class="active" onclick="window.app.setPolyMode('high')">High</button>
+                </div>
+                <div style="width:1px; background:#666; height:16px;"></div>
+                <button onclick="window.app.addPrimitive('cube')">箱</button>
+                <button onclick="window.app.addPrimitive('sphere')">球</button>
+                <button onclick="window.app.addPrimitive('torus')">◎</button>
+                <button onclick="window.app.addPrimitive('cylinder')">円柱</button>
+                <button onclick="window.app.addPrimitive('cone')">円錐</button>
+                <div style="width:1px; background:#666; height:16px;"></div>
+                <button onclick="window.app.addPrimitive('triangle')">△</button>
+                <button onclick="window.app.addPrimitive('pentagon')">5角</button>
+                <button onclick="window.app.addPrimitive('hexagon')">6角</button>
+            </div>
+
+            <div id="tools-edit" class="tool-strip scroll-x">
+                <span class="label" style="color:#fff;">選択:</span>
+                <button id="btn-sel-vert" class="active" onclick="window.app.setEditSubMode('vertex')">点</button>
+                <button id="btn-sel-edge" onclick="window.app.setEditSubMode('edge')">辺</button>
+                <button id="btn-sel-face" onclick="window.app.setEditSubMode('face')">面</button>
+                <button id="btn-multi-sel" onclick="window.app.toggleMultiSelect()" style="margin-left:5px; border:1px solid #e67e22;">＋追加</button>
+                <div style="width:1px; background:#666; height:16px; margin:0 5px;"></div>
+                <span class="label" style="color:#fff;">編集:</span>
+                <button onclick="window.app.createFace()">面張り(F)</button>
+                <button onclick="window.app.spinEdge()">辺を回転(Flip)</button>
+                <button onclick="window.app.subdivideSelection()">細分化</button>
+                <button onclick="window.app.flipNormals()">面反転</button>
+                <button onclick="window.app.deleteGeometry()" class="danger">削除(X)</button>
+            </div>
+
+            <div id="tools-sculpt" class="tool-strip scroll-x">
+                <button id="btn-draw" class="active" onclick="window.app.setSculptTool('draw')">盛る</button>
+                <button id="btn-dig" onclick="window.app.setSculptTool('dig')">掘る</button>
+                <div style="width:1px; background:#666; height:16px;"></div>
+                <span class="label" style="color:#fff;">半径</span><input type="range" id="s-size" min="0.05" max="1.0" step="0.05" value="0.3" style="width:60px;">
+                <span class="label" style="color:#fff;">強度</span><input type="range" id="s-str" min="0.1" max="1.0" step="0.1" value="0.5" style="width:60px;">
+            </div>
+        </div>
+    </div>
+
+    <div id="toast">Ready</div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { TransformControls } from 'three/addons/controls/TransformControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+        import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+        // --- Utils ---
+        function showToast(m){const t=document.getElementById('toast');t.innerText=m;t.style.display='block';setTimeout(()=>t.style.display='none',1500);}
+        function updateOutliner(){
+            const l=document.getElementById('outliner-list');
+            l.innerHTML='';
+            app.meshes.forEach(m=>{
+                const e=document.createElement('div');
+                e.className='outliner-item'+(m===app.activeMesh?' selected':'');
+                e.innerText=m.name;
+                e.onclick=()=>setActiveMeshGlobal(m);
+                l.appendChild(e);
+            });
+        }
+
+        // --- History System ---
+        class HistoryManager {
+            constructor(limit=20){this.stack=[];this.ptr=-1;this.limit=limit;}
+            save(sceneMeshes){
+                // Deep clone of state
+                const snapshot=sceneMeshes.map(m=>{
+                    return {
+                        name:m.name, visible:m.visible,
+                        pos:m.position.toArray(), rot:m.rotation.toArray(), scl:m.scale.toArray(),
+                        geo:m.geometry.clone(), mat:m.material.clone(),
+                        userData:{
+                            // Important: Clone base geometry for edit operations
+                            baseGeometry:m.userData.baseGeometry?m.userData.baseGeometry.clone():null,
+                            modifiers:JSON.parse(JSON.stringify(m.userData.modifiers||[]))
+                        }
+                    };
+                });
+                // Remove redo stack
+                if(this.ptr<this.stack.length-1) this.stack=this.stack.slice(0,this.ptr+1);
+                this.stack.push(snapshot);
+                if(this.stack.length>this.limit) this.stack.shift(); else this.ptr++;
+            }
+            undo(scene){
+                if(this.ptr>0){
+                    this.ptr--; this.restore(scene); showToast("Undo");
+                } else showToast("No history");
+            }
+            redo(scene){
+                if(this.ptr<this.stack.length-1){
+                    this.ptr++; this.restore(scene); showToast("Redo");
+                } else showToast("No history");
+            }
+            restore(scene){
+                app.gizmo.detach();
+                // Clean up current meshes
+                app.meshes.forEach(m=> {
+                    if(m.geometry)m.geometry.dispose();
+                    if(m.userData.baseGeometry)m.userData.baseGeometry.dispose();
+                    scene.remove(m);
+                });
+                app.meshes=[]; app.selectedMeshes=[]; app.state.selectedIndices=[];
+                
+                const snapshot=this.stack[this.ptr];
+                snapshot.forEach(d=>{
+                    const m=new THREE.Mesh(d.geo, d.mat);
+                    m.name=d.name; m.visible=d.visible;
+                    m.position.fromArray(d.pos); m.rotation.fromArray(d.rot); m.scale.fromArray(d.scl);
+                    m.userData.baseGeometry=d.userData.baseGeometry; m.userData.modifiers=d.userData.modifiers;
+                    scene.add(m); app.meshes.push(m);
+                });
+                // Restore selection if possible
+                if(app.meshes.length>0) setActiveMeshGlobal(app.meshes[app.meshes.length-1]); 
+                else { setActiveMeshGlobal(null); updateOutliner(); }
+            }
+        }
+
+        // --- Modifiers ---
+        const Modifiers={
+            mirror:(geo,params)=>{
+                const axes=[]; if(params.x)axes.push('x');if(params.y)axes.push('y');if(params.z)axes.push('z');
+                if(axes.length===0)return geo.clone();
+                let currentGeos=[geo.clone()];
+                if(params.x){const parts=[];currentGeos.forEach(g=>{const c=g.clone();c.scale(-1,1,1);flipFaces(c);parts.push(c);});currentGeos=currentGeos.concat(parts);}
+                if(params.y){const parts=[];currentGeos.forEach(g=>{const c=g.clone();c.scale(1,-1,1);flipFaces(c);parts.push(c);});currentGeos=currentGeos.concat(parts);}
+                if(params.z){const parts=[];currentGeos.forEach(g=>{const c=g.clone();c.scale(1,1,-1);flipFaces(c);parts.push(c);});currentGeos=currentGeos.concat(parts);}
+                return BufferGeometryUtils.mergeGeometries(currentGeos,true);
+            },
+            smooth:(geo)=> { const g=geo.clone(); g.deleteAttribute('normal'); g.computeVertexNormals(); return g;},
+            solidify:(geo,params)=>{const t=1+(params.thickness||0.1);const c=geo.clone();c.scale(t,t,t);return c;},
+            bend:(geo,params)=>{
+                const c=geo.clone(); const pos=c.attributes.position;const v=new THREE.Vector3();const amount=params.amount||0.5;
+                for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);const theta=v.y*amount;const r=v.x;v.x=r*Math.cos(theta);v.z+=r*Math.sin(theta);pos.setXYZ(i,v.x,v.y,v.z);}
+                c.computeVertexNormals(); return c;
+            },
+            twist:(geo,params)=>{
+                const c=geo.clone(); const pos=c.attributes.position;const v=new THREE.Vector3();const amount=params.amount||0.5;
+                for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);const angle=v.y*amount;const tx=v.x*Math.cos(angle)-v.z*Math.sin(angle);const tz=v.x*Math.sin(angle)+v.z*Math.cos(angle);pos.setXYZ(i,tx,v.y,tz);}
+                c.computeVertexNormals(); return c;
+            },
+            fat:(geo,params)=>{const c=geo.clone(); const f=1+(params.factor||0.2);c.scale(f,1.0,f);return c;}
+        };
+        function flipFaces(geo){const index=geo.getIndex();if(index){for(let i=0;i<index.count;i+=3){const t=index.getX(i);index.setX(i,index.getX(i+2));index.setX(i+2,t);}}}
+
+        // --- App Global ---
+        const app={
+            scene:null,camera:null,renderer:null,orbit:null,gizmo:null,
+            meshes:[],activeMesh:null,selectedMeshes:[],
+            helpers:{points:null,selection:null,cursor:null,highlight:null},
+            state:{
+                mode:'object',editSubMode:'vertex',polyMode:'high',multiSelect:false,
+                sculpt:{tool:'draw',radius:0.3,intensity:0.5},
+                selectedIndices:[],isDragging:false,isGizmoDragging:false
+            },
+            history:new HistoryManager(),
+            raycaster:new THREE.Raycaster(),pointer:new THREE.Vector2(),textureLoader:new THREE.TextureLoader()
+        };
+
+        function init(){
+            app.scene=new THREE.Scene();app.scene.background=new THREE.Color(0x222222);
+            app.scene.add(new THREE.GridHelper(20,20,0x444444,0x333333));
+            app.camera=new THREE.PerspectiveCamera(50,window.innerWidth/window.innerHeight,0.1,1000);app.camera.position.set(3,3,5);
+            app.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+            app.renderer.setSize(window.innerWidth,window.innerHeight);app.renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(app.renderer.domElement);
+            app.scene.add(new THREE.HemisphereLight(0xffffff,0x444444,1.2));
+            const dir=new THREE.DirectionalLight(0xffffff,1.5);dir.position.set(5,10,7);app.scene.add(dir);
+            app.orbit=new OrbitControls(app.camera,app.renderer.domElement);app.orbit.enableDamping=true;
+            app.gizmo=new TransformControls(app.camera,app.renderer.domElement);
+            app.gizmo.addEventListener('dragging-changed',e=>{app.orbit.enabled=!e.value;app.state.isGizmoDragging=e.value;if(!e.value)app.history.save(app.meshes);});
+            app.gizmo.addEventListener('change',()=>{updateUIFromTransform();if(app.state.mode==='edit')onEditMove();});
+            app.scene.add(app.gizmo);
+            setupHelpers();addPrimitive('cube');
+            window.addEventListener('resize',onResize);
+            const cvs=app.renderer.domElement;cvs.addEventListener('pointerdown',onPointerDown);cvs.addEventListener('pointermove',onPointerMove);cvs.addEventListener('pointerup',onPointerUp);cvs.addEventListener('pointercancel',onPointerUp);
+            window.addEventListener('keydown', onKeyDown);
+            bindUI();animate();
+        }
+
+        function setupHelpers(){
+            const ptsMat=new THREE.PointsMaterial({color:0xffaa00,size:0.08,sizeAttenuation:true, depthTest:false});
+            app.helpers.points=new THREE.Points(new THREE.BufferGeometry(),ptsMat);app.helpers.points.visible=false;app.scene.add(app.helpers.points);
+            app.helpers.selection=new THREE.Mesh(new THREE.SphereGeometry(0.05),new THREE.MeshBasicMaterial({color:0xff0000,depthTest:false}));app.helpers.selection.visible=false;app.scene.add(app.helpers.selection);
+            
+            // Neon Line Highlight
+            const lineGeo = new THREE.BufferGeometry();
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x00ffff, depthTest: false, transparent: true, opacity: 0.8 });
+            app.helpers.highlight = new THREE.LineSegments(lineGeo, lineMat);
+            app.helpers.highlight.renderOrder = 999;
+            app.helpers.highlight.visible=false; app.scene.add(app.helpers.highlight);
+            
+            const ringGeo=new THREE.RingGeometry(0.9,1.0,32);const ringMat=new THREE.MeshBasicMaterial({color:0xff4444,side:THREE.DoubleSide,transparent:true,opacity:0.6,depthTest:false});
+            app.helpers.cursor=new THREE.Mesh(ringGeo,ringMat);app.helpers.cursor.visible=false;app.scene.add(app.helpers.cursor);
+        }
+
+        // --- Core Functions ---
+        function setActiveMeshGlobal(mesh) {
+            app.activeMesh=mesh; if(mesh && !app.selectedMeshes.includes(mesh)) app.selectedMeshes=[mesh];
+            app.gizmo.detach();
+            if(mesh) {
+                if(app.state.mode==='object' && mesh.visible) app.gizmo.attach(mesh);
+                updateUIFromTransform(); updateMaterialUI(mesh.material); renderModifierStack(mesh);
+            } else { setModeGlobal('object'); renderModifierStack(null); }
+            refreshHelpers(); updateOutliner();
+        }
+
+        function setModeGlobal(m){
+            app.state.mode=m; 
+            document.querySelectorAll('#mode-switcher button').forEach(b=>b.classList.remove('active'));
+            const idx=['object','edit','sculpt'].indexOf(m); document.querySelectorAll('#mode-switcher button')[idx].classList.add('active');
+            document.querySelectorAll('.tool-strip').forEach(e=>e.classList.remove('active')); document.getElementById('tools-'+m).classList.add('active');
+            
+            // Edit Mode Alert & Geometry Switch
+            const alertEl = document.getElementById('edit-alert');
+            if (m === 'edit') {
+                alertEl.style.display = 'block';
+                // Switch to Base Geometry (Disable Modifiers)
+                app.meshes.forEach(mesh => {
+                    mesh.geometry.dispose();
+                    mesh.geometry = mesh.userData.baseGeometry.clone(); // Raw geo for editing
+                });
+                if(app.activeMesh) {
+                    refreshHelpers();
+                    app.gizmo.attach(app.helpers.selection);
+                    app.gizmo.setMode('translate');
+                }
+            } else {
+                alertEl.style.display = 'none';
+                app.gizmo.detach();
+                app.state.selectedIndices=[];
+                app.helpers.selection.visible=false;
+                // Restore Modifiers
+                app.meshes.forEach(mesh => recomputeGeometry(mesh));
+                if(m === 'object' && app.activeMesh) app.gizmo.attach(app.activeMesh);
+            }
+            refreshHelpers();
+        }
+
+        function refreshHelpers() {
+            if(app.state.mode==='edit' && app.activeMesh && app.activeMesh.visible){
+                const baseGeo = app.activeMesh.geometry; // In edit mode, this is raw geometry
+                app.helpers.points.geometry.dispose(); 
+                app.helpers.points.geometry=baseGeo.clone();
+                app.helpers.points.position.copy(app.activeMesh.position); 
+                app.helpers.points.rotation.copy(app.activeMesh.rotation); 
+                app.helpers.points.scale.copy(app.activeMesh.scale);
+                app.helpers.points.visible=(app.state.editSubMode==='vertex');
+                updateHighlightGeo(); 
+            } else { 
+                app.helpers.points.visible=false; 
+                app.helpers.highlight.visible=false; 
+                app.helpers.selection.visible=false; 
+            }
+        }
+
+        function recomputeGeometry(mesh){
+            if(!mesh.userData.baseGeometry)return;
+            // 編集モード中はモディファイアを適用しない（バグ防止）
+            if (app.state.mode === 'edit') return;
+
+            let geo=mesh.userData.baseGeometry.clone();
+            mesh.userData.modifiers.forEach(mod=>{if(mod.enabled&&Modifiers[mod.type])geo=Modifiers[mod.type](geo,mod.params);});
+            
+            if(mesh.geometry)mesh.geometry.dispose();
+            mesh.geometry=geo;
+        }
+
+        function addPrimitive(type){
+            let geo;const isHigh=(app.state.polyMode==='high');
+            const sBox=isHigh?4:1;const sCyl=isHigh?32:12;const sBall=isHigh?2:0;
+            switch(type){
+                case 'cube':geo=new THREE.BoxGeometry(1.5,1.5,1.5,sBox,sBox,sBox);break;
+                case 'sphere':geo=new THREE.IcosahedronGeometry(1.0,sBall);break;
+                case 'torus':geo=new THREE.TorusGeometry(0.8,0.3,isHigh?16:8,isHigh?48:12);break;
+                case 'cylinder':geo=new THREE.CylinderGeometry(1,1,1.5,sCyl,isHigh?4:1);break;
+                case 'cone':geo=new THREE.CylinderGeometry(0,1,1.5,sCyl,isHigh?4:1);break;
+                case 'triangle':geo=new THREE.CylinderGeometry(1,1,1.5,3,isHigh?4:1);break;
+                case 'pentagon':geo=new THREE.CylinderGeometry(1,1,1.5,5,isHigh?4:1);break;
+                case 'hexagon':geo=new THREE.CylinderGeometry(1,1,1.5,6,isHigh?4:1);break;
+                default:geo=new THREE.BoxGeometry(1,1,1);
+            }
+            geo = BufferGeometryUtils.mergeVertices(geo);
+            geo.computeVertexNormals();
+            const mat=new THREE.MeshStandardMaterial({color:0x888888,roughness:0.5,metalness:0,side:THREE.DoubleSide});
+            const mesh=new THREE.Mesh(geo,mat);mesh.name=type+"_"+Math.floor(Math.random()*1000);
+            mesh.userData.baseGeometry=geo.clone();mesh.userData.modifiers=[];
+            app.scene.add(mesh);app.meshes.push(mesh);setActiveMeshGlobal(mesh);app.history.save(app.meshes);updateOutliner();showToast(type+" Added");
+        }
+
+        // --- Interaction ---
+        function onPointerDown(e){
+            if(app.state.isGizmoDragging)return;
+            app.state.isDragging=true;
+            const rect=app.renderer.domElement.getBoundingClientRect();
+            app.pointer.x=((e.clientX-rect.left)/rect.width)*2-1;app.pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+            
+            if(app.state.mode==='object'){
+                app.raycaster.setFromCamera(app.pointer,app.camera);
+                const intersects=app.raycaster.intersectObjects(app.meshes.filter(m=>m.visible));
+                if(intersects.length>0)setActiveMeshGlobal(intersects[0].object);
+                else if(!e.shiftKey) setActiveMeshGlobal(null);
+            }
+            else if(app.state.mode==='sculpt'&&app.activeMesh){
+                app.orbit.enabled=false;doSculpt();
+            }
+            else if(app.state.mode==='edit'&&app.activeMesh){
+                app.raycaster.setFromCamera(app.pointer,app.camera);
+                let newIndices=[];
+                // Edit Mode Raycasting
+                if(app.state.editSubMode==='vertex'){
+                    app.raycaster.params.Points.threshold=0.2;
+                    const hit=app.raycaster.intersectObject(app.helpers.points);
+                    if(hit.length>0)newIndices=[hit[0].index];
+                }else{
+                    // For Edge/Face, we intersect the active mesh (which is Base Geometry in edit mode now)
+                    const hit=app.raycaster.intersectObject(app.activeMesh);
+                    if(hit.length>0){
+                        const f=hit[0].face;
+                        if(app.state.editSubMode==='face')newIndices=[f.a,f.b,f.c];
+                        else{
+                            // Edge selection logic
+                            const p=hit[0].point;
+                            const vA=getVert(f.a),vB=getVert(f.b),vC=getVert(f.c);
+                            // Transform to world for distance check
+                            const wA=vA.clone().applyMatrix4(app.activeMesh.matrixWorld);
+                            const wB=vB.clone().applyMatrix4(app.activeMesh.matrixWorld);
+                            const wC=vC.clone().applyMatrix4(app.activeMesh.matrixWorld);
+                            const dAB=distToSeg(p,wA,wB),dBC=distToSeg(p,wB,wC),dCA=distToSeg(p,wC,wA);
+                            newIndices=[f.a,f.b];if(dBC<dAB&&dBC<dCA)newIndices=[f.b,f.c];if(dCA<dAB&&dCA<dBC)newIndices=[f.c,f.a];
+                        }
+                    }
+                }
+                
+                if(newIndices.length>0){
+                    app.orbit.enabled=false;
+                    if(app.state.multiSelect){const combined=[...app.state.selectedIndices,...newIndices];updateSelection([...new Set(combined)]);}
+                    else{updateSelection(newIndices);}
+                } else if(!app.state.multiSelect) selectNone();
+            }
+        }
+        
+        function getVert(idx){return new THREE.Vector3().fromBufferAttribute(app.activeMesh.geometry.attributes.position,idx);}
+        function distToSeg(p,v,w){const l2=v.distanceToSquared(w);if(l2==0)return p.distanceTo(v);let t=((p.x-v.x)*(w.x-v.x)+(p.y-v.y)*(w.y-v.y)+(p.z-v.z)*(w.z-v.z))/l2;t=Math.max(0,Math.min(1,t));return p.distanceTo(v.clone().addScaledVector(w.clone().sub(v),t));}
+        
+        function updateSelection(indices){
+            app.state.selectedIndices=indices;if(indices.length===0){selectNone();return;}
+            const center=new THREE.Vector3();indices.forEach(i=>center.add(getVert(i)));center.divideScalar(indices.length);
+            const wCenter=center.clone().applyMatrix4(app.activeMesh.matrixWorld);
+            app.helpers.selection.position.copy(wCenter);app.helpers.selection.visible=true;app.gizmo.attach(app.helpers.selection);
+            updateHighlightGeo();
+        }
+
+        function updateHighlightGeo() {
+            const indices = app.state.selectedIndices;
+            if(app.state.editSubMode==='vertex' || indices.length===0) { app.helpers.highlight.visible = false; return; }
+            const verts=[];
+            if(app.state.editSubMode==='edge') {
+                for(let k=0; k<indices.length; k+=2) {
+                    if(k+1 < indices.length) {
+                        const v1=getVert(indices[k]), v2=getVert(indices[k+1]);
+                        verts.push(v1.x,v1.y,v1.z, v2.x,v2.y,v2.z);
+                    }
+                }
+            } else if(app.state.editSubMode==='face') {
+                for(let i=0; i<indices.length; i+=3) {
+                    if(i+2 < indices.length) {
+                        const a=getVert(indices[i]), b=getVert(indices[i+1]), c=getVert(indices[i+2]);
+                        verts.push(a.x,a.y,a.z, b.x,b.y,b.z); verts.push(b.x,b.y,b.z, c.x,c.y,c.z); verts.push(c.x,c.y,c.z, a.x,a.y,a.z);
+                    }
+                }
+            }
+            const hGeo=new THREE.BufferGeometry();
+            hGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+            app.helpers.highlight.geometry.dispose(); app.helpers.highlight.geometry=hGeo;
+            app.helpers.highlight.visible=true;
+            app.helpers.highlight.position.copy(app.activeMesh.position);
+            app.helpers.highlight.rotation.copy(app.activeMesh.rotation);
+            app.helpers.highlight.scale.copy(app.activeMesh.scale);
+        }
+
+        function onEditMove(){
+            if(app.state.mode!=='edit'||!app.activeMesh||app.state.selectedIndices.length===0)return;
+            // Calculate delta in local space
+            const newLocal=app.helpers.selection.position.clone().applyMatrix4(app.activeMesh.matrixWorld.clone().invert());
+            const currCenter=new THREE.Vector3();app.state.selectedIndices.forEach(i=>currCenter.add(getVert(i)));currCenter.divideScalar(app.state.selectedIndices.length);
+            const delta=newLocal.sub(currCenter);
+            
+            // Move vertices in BOTH geometry (visual) and userData.baseGeometry (data)
+            // Note: In strict edit mode implementation above, geometry IS baseGeometry clone.
+            // But we must update userData.baseGeometry to save changes.
+            const geo = app.activeMesh.geometry;
+            const baseGeo = app.activeMesh.userData.baseGeometry;
+            const pos = geo.attributes.position;
+            const basePos = baseGeo.attributes.position;
+            
+            app.state.selectedIndices.forEach(i=>{
+                const v=new THREE.Vector3().fromBufferAttribute(pos,i).add(delta);
+                pos.setXYZ(i,v.x,v.y,v.z);
+                basePos.setXYZ(i,v.x,v.y,v.z);
+            });
+            pos.needsUpdate=true; basePos.needsUpdate=true;
+            updateHighlightGeo();
+        }
+
+        // --- Modeling Operations ---
+        function createFace(){
+            if(!app.activeMesh) return;
+            const idx = app.state.selectedIndices;
+            if(idx.length < 3) { showToast("Select 3+ verts"); return; }
+            const baseGeo = app.activeMesh.userData.baseGeometry;
+            const indices = Array.from(baseGeo.index ? baseGeo.index.array : []);
+            
+            // Simple fan triangulation
+            for(let i=1; i<idx.length-1; i++){
+                indices.push(idx[0], idx[i], idx[i+1]);
+            }
+            baseGeo.setIndex(indices);
+            baseGeo.computeVertexNormals();
+            
+            // Sync to visual
+            app.activeMesh.geometry.dispose();
+            app.activeMesh.geometry = baseGeo.clone();
+            refreshHelpers();
+            app.history.save(app.meshes);
+            showToast("Face Created");
+        }
+
+        function subdivideSelection(){
+            if(!app.activeMesh||app.state.selectedIndices.length<2)return;
+            const baseGeo=app.activeMesh.userData.baseGeometry;
+            const pos=baseGeo.attributes.position;
+            const idx=app.state.selectedIndices;
+            
+            // Calculate Center (Position & UV)
+            const center=new THREE.Vector3();
+            const centerUV=new THREE.Vector2(0,0);
+            const uvAttr = baseGeo.attributes.uv;
+
+            idx.forEach(i=>{
+                center.add(new THREE.Vector3().fromBufferAttribute(pos,i));
+                if(uvAttr) centerUV.add(new THREE.Vector2(uvAttr.getX(i), uvAttr.getY(i)));
+            });
+            center.divideScalar(idx.length);
+            if(uvAttr) centerUV.divideScalar(idx.length);
+
+            // Add new vertex
+            const newPos = Array.from(pos.array);
+            newPos.push(center.x, center.y, center.z);
+            baseGeo.setAttribute('position', new THREE.Float32BufferAttribute(newPos, 3));
+            
+            if(baseGeo.attributes.normal) {
+                const nA = Array.from(baseGeo.attributes.normal.array); nA.push(0,1,0); // Dummy normal
+                baseGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nA, 3));
+            }
+            // FIX: UV Interpolation
+            if(uvAttr) {
+                const uA = Array.from(uvAttr.array);
+                uA.push(centerUV.x, centerUV.y);
+                baseGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uA, 2));
+            }
+
+            const newVertIndex=(newPos.length/3)-1;
+            
+            if(baseGeo.index) {
+                const indices = Array.from(baseGeo.index.array);
+                if(idx.length===2) { // Edge Split
+                    const iA=idx[0], iB=idx[1]; const newIndices=[];
+                    let splitCount=0;
+                    for(let i=0;i<indices.length;i+=3){
+                        const tri=[indices[i],indices[i+1],indices[i+2]];
+                        if(tri.includes(iA) && tri.includes(iB)){
+                            const iC = tri.find(x=>x!==iA && x!==iB);
+                            // Split triangle (A, B, C) -> (A, New, C) + (New, B, C)
+                            newIndices.push(iA,newVertIndex,iC); 
+                            newIndices.push(newVertIndex,iB,iC);
+                            splitCount++;
+                        } else newIndices.push(tri[0],tri[1],tri[2]);
+                    }
+                    baseGeo.setIndex(newIndices);
+                } else if(idx.length>=3) { // Poke Face
+                    for(let i=0;i<idx.length;i++){const next=idx[(i+1)%idx.length];indices.push(idx[i], next, newVertIndex);}
+                    baseGeo.setIndex(indices);
+                }
+            }
+            baseGeo.computeVertexNormals();
+            
+            // Sync
+            app.activeMesh.geometry.dispose();
+            app.activeMesh.geometry = baseGeo.clone();
+            refreshHelpers();
+            app.history.save(app.meshes);
+            showToast("Subdivided");
+        }
+
+        // Renamed from connectVertices to spinEdge (Flip)
+        function spinEdge(){
+            if(!app.activeMesh||app.state.selectedIndices.length!==2) { showToast("Select 2 vertices (Edge)"); return; }
+            const baseGeo=app.activeMesh.userData.baseGeometry; if(!baseGeo.index)return;
+            const indices=Array.from(baseGeo.index.array);
+            const iA=app.state.selectedIndices[0], iB=app.state.selectedIndices[1];
+            
+            // Find shared triangles
+            const getNeighbors = (v) => { const n=new Set(); for(let i=0;i<indices.length;i+=3){ const t=[indices[i],indices[i+1],indices[i+2]]; if(t.includes(v)) t.forEach(x=>{if(x!==v)n.add(x)});} return Array.from(n); };
+            const nA=getNeighbors(iA), nB=getNeighbors(iB);
+            const common=nA.filter(x=>nB.includes(x));
+            
+            // We need exactly 2 common neighbors to form a Quad (2 triangles sharing edge AB)
+            if(common.length>=2){
+                // Determine which common vertices form faces with A and B
+                let iC=common[0], iD=common[1];
+                let tri1Idx=-1, tri2Idx=-1;
+                
+                // Scan for the two triangles
+                for(let i=0; i<indices.length; i+=3) {
+                    const t=[indices[i],indices[i+1],indices[i+2]];
+                    const hasA = t.includes(iA), hasB = t.includes(iB);
+                    if(hasA && hasB) {
+                        if(t.includes(iC)) tri1Idx = i;
+                        else if(t.includes(iD)) tri2Idx = i;
+                    }
+                }
+                
+                // If geometry is complex, swapping common[0] and [1] might be needed
+                if(tri1Idx===-1 || tri2Idx===-1) {
+                    // Try searching without assuming C/D order
+                     for(let i=0; i<indices.length; i+=3) {
+                        const t=[indices[i],indices[i+1],indices[i+2]];
+                        if(t.includes(iA) && t.includes(iB)) {
+                            if(tri1Idx === -1) { tri1Idx = i; iC = t.find(v=>v!==iA&&v!==iB); }
+                            else { tri2Idx = i; iD = t.find(v=>v!==iA&&v!==iB); }
+                        }
+                    }
+                }
+
+                if(tri1Idx!==-1 && tri2Idx!==-1) {
+                    // Perform the flip: Remove old tris, add new tris (A, C, D) and (B, D, C) - verify normal direction
+                    // Simple approach: Replace A-B edge with C-D edge
+                    // Original: (A,B,C) and (B,A,D) [winding depends on mesh]
+                    // We just overwrite the indices at tri1Idx and tri2Idx
+                    
+                    indices.splice(Math.max(tri1Idx,tri2Idx),3); 
+                    indices.splice(Math.min(tri1Idx,tri2Idx),3);
+                    
+                    // New triangles connecting C-D
+                    // We need to guess winding.
+                    indices.push(iC, iD, iA);
+                    indices.push(iD, iC, iB);
+                    
+                    baseGeo.setIndex(indices); 
+                    baseGeo.computeVertexNormals(); 
+                    
+                    app.activeMesh.geometry.dispose();
+                    app.activeMesh.geometry = baseGeo.clone();
+                    app.history.save(app.meshes); 
+                    showToast("Edge Spun"); 
+                    return;
+                }
+            }
+            showToast("Shared edge not found/Not a Quad");
+        }
+        
+        function flipNormals() {
+            if (!app.activeMesh || app.state.editSubMode !== 'face' || app.state.selectedIndices.length === 0) {
+                showToast("Select faces"); return;
+            }
+            const baseGeo = app.activeMesh.userData.baseGeometry;
+            if (!baseGeo.index) return;
+            const indices = baseGeo.index.array;
+            
+            const selSet = new Set(app.state.selectedIndices);
+            let flipped = 0;
+            
+            for(let i=0; i<indices.length; i+=3) {
+                const a=indices[i], b=indices[i+1], c=indices[i+2];
+                // Check if this face is selected (checking all 3 verts is a proxy for face selection in this tool)
+                if(selSet.has(a) && selSet.has(b) && selSet.has(c)) {
+                    indices[i+1] = c;
+                    indices[i+2] = b;
+                    flipped++;
+                }
+            }
+            if(flipped > 0) {
+                baseGeo.index.needsUpdate = true;
+                baseGeo.computeVertexNormals();
+                app.activeMesh.geometry.dispose();
+                app.activeMesh.geometry = baseGeo.clone();
+                app.history.save(app.meshes);
+                showToast(`Flipped ${flipped} faces`);
+            }
+        }
+
+        function deleteGeometry(){
+            if(!app.activeMesh||app.state.selectedIndices.length===0)return;
+            const baseGeo=app.activeMesh.userData.baseGeometry;if(!baseGeo.index)return;
+            const oldIndices=Array.from(baseGeo.index.array);const newIndices=[];const selSet=new Set(app.state.selectedIndices);
+            for(let i=0;i<oldIndices.length;i+=3){
+                // If any vertex of the triangle is selected, remove the triangle
+                if(!selSet.has(oldIndices[i])&&!selSet.has(oldIndices[i+1])&&!selSet.has(oldIndices[i+2])) {
+                    newIndices.push(oldIndices[i],oldIndices[i+1],oldIndices[i+2]);
+                }
+            }
+            baseGeo.setIndex(newIndices);
+            app.activeMesh.geometry.dispose();
+            app.activeMesh.geometry = baseGeo.clone();
+            selectNone();app.history.save(app.meshes);showToast("Deleted");
+        }
+
+        // --- Other Events ---
+        function onPointerMove(e){
+            e.preventDefault();const rect=app.renderer.domElement.getBoundingClientRect();
+            app.pointer.x=((e.clientX-rect.left)/rect.width)*2-1;app.pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+            
+            if(app.state.mode==='sculpt'&&app.activeMesh){
+                // Sculpt visual cursor
+                app.raycaster.setFromCamera(app.pointer,app.camera);
+                const intersects=app.raycaster.intersectObject(app.activeMesh);
+                if(intersects.length>0){
+                    app.helpers.cursor.visible=true;
+                    app.helpers.cursor.position.copy(intersects[0].point);
+                    app.helpers.cursor.lookAt(intersects[0].point.clone().add(intersects[0].face.normal));
+                    app.helpers.cursor.scale.setScalar(app.state.sculpt.radius);
+                    if(app.state.isDragging)doSculpt();
+                } else app.helpers.cursor.visible=false;
+            }
+        }
+        function onPointerUp(){
+            if(app.state.isDragging){
+                if(app.state.mode==='sculpt') app.history.save(app.meshes);
+                // In Edit mode, history is saved after drag in gizmo event, or logic specific ops
+            }
+            app.state.isDragging=false;app.orbit.enabled=true;
+        }
+        function doSculpt(){
+            if(!app.activeMesh)return;
+            app.raycaster.setFromCamera(app.pointer,app.camera);
+            const intersects=app.raycaster.intersectObject(app.activeMesh);
+            if(intersects.length===0)return;
+            
+            const localHit=intersects[0].point.clone().applyMatrix4(app.activeMesh.matrixWorld.clone().invert());
+            const baseGeo=app.activeMesh.userData.baseGeometry;
+            const pos=baseGeo.attributes.position;
+            const v=new THREE.Vector3();
+            const r2=app.state.sculpt.radius**2;
+            const intensity=app.state.sculpt.intensity*0.03; // Adjusted str
+            const normal=intersects[0].face.normal;
+            
+            let dirty=false;
+            for(let i=0;i<pos.count;i++){
+                v.fromBufferAttribute(pos,i);
+                const d2=v.distanceToSquared(localHit);
+                if(d2<r2){
+                    const falloff = Math.max(0, 1 - Math.sqrt(d2)/app.state.sculpt.radius);
+                    const move=intensity * falloff;
+                    const dir=normal.clone();
+                    if(app.state.sculpt.tool==='dig')dir.negate();
+                    v.addScaledVector(dir,move);
+                    pos.setXYZ(i,v.x,v.y,v.z);
+                    dirty=true;
+                }
+            }
+            if(dirty){
+                pos.needsUpdate=true;
+                baseGeo.computeVertexNormals();
+                // Sculpt modifies geometry directly, but we need to re-apply/clone to see results if modifiers were active (but in sculpt we are usually raw)
+                app.activeMesh.geometry.dispose();
+                app.activeMesh.geometry = baseGeo.clone();
+            }
+        }
+        
+        function onKeyDown(e) {
+            if(e.target.tagName==='INPUT') return;
+            switch(e.key.toLowerCase()){
+                case 'z': if(e.ctrlKey) app.history.undo(app.scene); break;
+                case 'y': if(e.ctrlKey) app.history.redo(app.scene); break;
+                case 'g': if(app.gizmo.visible) app.gizmo.setMode('translate'); break;
+                case 'r': if(app.gizmo.visible) app.gizmo.setMode('rotate'); break;
+                case 's': if(app.gizmo.visible) app.gizmo.setMode('scale'); break;
+                case 'delete': case 'x': if(app.state.mode==='object') window.app.deleteSelected(); else if(app.state.mode==='edit') deleteGeometry(); break;
+                case 'f': if(app.state.mode==='edit') createFace(); break;
+            }
+        }
+
+        // --- UI Binding ---
+        function updateUIFromTransform(){if(!app.activeMesh)return;const m=app.activeMesh;document.getElementById('t-px').value=m.position.x.toFixed(2);document.getElementById('t-py').value=m.position.y.toFixed(2);document.getElementById('t-pz').value=m.position.z.toFixed(2);document.getElementById('t-rx').value=THREE.MathUtils.radToDeg(m.rotation.x).toFixed(1);document.getElementById('t-ry').value=THREE.MathUtils.radToDeg(m.rotation.y).toFixed(1);document.getElementById('t-rz').value=THREE.MathUtils.radToDeg(m.rotation.z).toFixed(1);document.getElementById('t-sx').value=m.scale.x.toFixed(2);document.getElementById('t-sy').value=m.scale.y.toFixed(2);document.getElementById('t-sz').value=m.scale.z.toFixed(2);}
+        function applyTransformFromUI(){if(!app.activeMesh)return;const m=app.activeMesh;m.position.set(parseFloat(document.getElementById('t-px').value),parseFloat(document.getElementById('t-py').value),parseFloat(document.getElementById('t-pz').value));m.rotation.set(THREE.MathUtils.degToRad(parseFloat(document.getElementById('t-rx').value)),THREE.MathUtils.degToRad(parseFloat(document.getElementById('t-ry').value)),THREE.MathUtils.degToRad(parseFloat(document.getElementById('t-rz').value)));m.scale.set(parseFloat(document.getElementById('t-sx').value),parseFloat(document.getElementById('t-sy').value),parseFloat(document.getElementById('t-sz').value));app.history.save(app.meshes);}
+        function renderModifierStack(mesh){const c=document.getElementById('modifier-stack');c.innerHTML='';if(!mesh||!mesh.userData.modifiers||mesh.userData.modifiers.length===0){c.innerHTML='<div style="text-align:center;color:#666;font-size:11px;">なし</div>';return;}mesh.userData.modifiers.forEach((mod,i)=>{const el=document.createElement('div');el.className='mod-item';el.innerHTML=`<div class="mod-header"><button class="sm icon-btn" onclick="window.app.toggleMod(${i})">${mod.enabled?'👁️':'🚫'}</button><span style="flex:1;font-weight:bold;color:#ccc;">${mod.type.toUpperCase()}</span><button class="sm danger" onclick="window.app.delMod(${i})">×</button></div>`;if(mod.enabled&&mod.type!=='smooth'){const b=document.createElement('div');b.className='mod-body';if(mod.type==='mirror'){['x','y','z'].forEach(ax=>{b.innerHTML+=`<label style="display:inline-flex;align-items:center;margin-right:5px;"><input type="checkbox" ${mod.params[ax]?'checked':''} onchange="window.app.updModParam(${i},'${ax}',this.checked)"> ${ax.toUpperCase()}</label>`})}else{const k=(mod.type==='solidify')?'thickness':(mod.type==='fat')?'factor':'amount';b.innerHTML+=`<input type="range" min="0" max="2" step="0.05" value="${mod.params[k]}" oninput="window.app.updModParam(${i},'${k}',parseFloat(this.value))">`;}el.appendChild(b);}c.appendChild(el);});}
+        function updateMaterialUI(m){
+            document.getElementById('mat-color').value='#'+m.color.getHexString();document.getElementById('mat-emit-col').value='#'+m.emissive.getHexString();
+            document.getElementById('mat-emit-str').value=m.emissiveIntensity;document.getElementById('mat-opacity').value=m.opacity;
+            document.getElementById('mat-metal').value=m.metalness;document.getElementById('mat-rough').value=m.roughness;
+            ['Front','Back','Double'].forEach(s=>{document.getElementById('side-'+s.toLowerCase()).classList.remove('active')});
+            let sideStr='Front'; if(m.side===THREE.BackSide)sideStr='Back'; if(m.side===THREE.DoubleSide)sideStr='Double';
+            document.getElementById('side-'+sideStr.toLowerCase()).classList.add('active');
+        }
+        function onResize(){app.camera.aspect=window.innerWidth/window.innerHeight;app.camera.updateProjectionMatrix();app.renderer.setSize(window.innerWidth,window.innerHeight);}
+        function animate(){requestAnimationFrame(animate);app.orbit.update();app.renderer.render(app.scene,app.camera);}
+        function selectNone(){app.gizmo.detach();app.helpers.selection.visible=false;app.helpers.highlight.visible=false;app.state.selectedIndices=[];}
+
+        // --- App Interface ---
+        function bindUI() {
+            window.app = {
+                ...window.app, toggleOutliner:()=>document.getElementById('sidebar-left').classList.toggle('open'),
+                setTab:(t)=>{document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('show'));document.getElementById('tab-'+t).classList.add('show');document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));document.getElementById('tab-btn-'+t).classList.add('active');},
+                setMode:setModeGlobal,
+                setEditSubMode:(sm)=>{app.state.editSubMode=sm;['vert','edge','face'].forEach(k=>document.getElementById('btn-sel-'+k).classList.remove('active'));document.getElementById('btn-sel-'+(sm==='vertex'?'vert':sm)).classList.add('active');refreshHelpers();app.gizmo.detach();app.helpers.selection.visible=false;app.state.selectedIndices=[];},
+                setPolyMode:(m)=>{app.state.polyMode=m;document.getElementById('poly-low').classList.toggle('active',m==='low');document.getElementById('poly-high').classList.toggle('active',m==='high');},
+                toggleMultiSelect:()=>{app.state.multiSelect=!app.state.multiSelect;document.getElementById('btn-multi-sel').classList.toggle('active',app.state.multiSelect);showToast("Multi: "+(app.state.multiSelect?"ON":"OFF"));},
+                createFace, subdivideSelection, deleteGeometry, spinEdge, flipNormals,
+                addPrimitive, setActiveMesh:setActiveMeshGlobal, 
+                addModifier:(t)=>{if(app.activeMesh){app.activeMesh.userData.modifiers.push({type:t,enabled:true,params:{x:true,thickness:0.1,amount:0.5,factor:0.2}});recomputeGeometry(app.activeMesh);renderModifierStack(app.activeMesh);app.history.save(app.meshes);}},
+                toggleMod:(i)=>{const m=app.activeMesh.userData.modifiers[i];m.enabled=!m.enabled;recomputeGeometry(app.activeMesh);renderModifierStack(app.activeMesh);},
+                delMod:(i)=>{app.activeMesh.userData.modifiers.splice(i,1);recomputeGeometry(app.activeMesh);renderModifierStack(app.activeMesh);app.history.save(app.meshes);},
+                updModParam:(i,k,v)=>{app.activeMesh.userData.modifiers[i].params[k]=v;recomputeGeometry(app.activeMesh);},
+                setOriginToCenter:()=>{if(app.activeMesh){app.activeMesh.userData.baseGeometry.center();recomputeGeometry(app.activeMesh);app.activeMesh.geometry.center();}},
+                selectNone, duplicateMesh:()=>{if(app.activeMesh){const c=app.activeMesh.clone();c.position.x+=1;c.userData.baseGeometry=app.activeMesh.userData.baseGeometry.clone();c.userData.modifiers=JSON.parse(JSON.stringify(app.activeMesh.userData.modifiers));app.scene.add(c);app.meshes.push(c);setActiveMeshGlobal(c);app.history.save(app.meshes);}},
+                deleteSelected:()=>{if(app.activeMesh){app.scene.remove(app.activeMesh);app.meshes=app.meshes.filter(m=>m!==app.activeMesh);setActiveMeshGlobal(null);app.history.save(app.meshes);}},
+                toggleWireframe:()=>{if(app.activeMesh)app.activeMesh.material.wireframe=!app.activeMesh.material.wireframe;},
+                removeTexture:()=>{if(app.activeMesh){app.activeMesh.material.map=null;app.activeMesh.material.needsUpdate=true;}},
+                setSide:(s)=>{if(!app.activeMesh)return; const m=app.activeMesh.material; if(s==='Front')m.side=THREE.FrontSide; if(s==='Back')m.side=THREE.BackSide; if(s==='Double')m.side=THREE.DoubleSide; m.needsUpdate=true; updateMaterialUI(m);},
+                importGLB:()=>document.getElementById('file-input').click(), exportGLB:()=>{new GLTFExporter().parse(app.scene,(g)=>{const b=new Blob([JSON.stringify(g)],{type:'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='model.glb';a.click();})},
+                setSculptTool:(t)=>{app.state.sculpt.tool=t;document.getElementById('btn-draw').classList.toggle('active',t==='draw');document.getElementById('btn-dig').classList.toggle('active',t==='dig');},
+                undo:()=>app.history.undo(app.scene), redo:()=>app.history.redo(app.scene)
+            };
+            ['t-px','t-py','t-pz','t-rx','t-ry','t-rz','t-sx','t-sy','t-sz'].forEach(id=>document.getElementById(id).addEventListener('change',applyTransformFromUI));
+            ['mat-color','mat-emit-col','mat-emit-str','mat-opacity','mat-metal','mat-rough'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(app.activeMesh){const m=app.activeMesh.material;m.color.set(document.getElementById('mat-color').value);m.emissive.set(document.getElementById('mat-emit-col').value);m.emissiveIntensity=parseFloat(document.getElementById('mat-emit-str').value);m.opacity=parseFloat(document.getElementById('mat-opacity').value);m.transparent=m.opacity<1.0;if(m.transparent)m.side=THREE.DoubleSide;m.metalness=parseFloat(document.getElementById('mat-metal').value);m.roughness=parseFloat(document.getElementById('mat-rough').value);m.needsUpdate=true;}}));
+            document.getElementById('s-size').addEventListener('input',e=>app.state.sculpt.radius=parseFloat(e.target.value));
+            document.getElementById('s-str').addEventListener('input',e=>app.state.sculpt.intensity=parseFloat(e.target.value));
+            document.getElementById('tex-input').addEventListener('change',e=>{const f=e.target.files[0];if(f&&app.activeMesh)app.textureLoader.load(URL.createObjectURL(f),t=>{app.activeMesh.material.map=t;app.activeMesh.material.needsUpdate=true;})});
+            document.getElementById('file-input').addEventListener('change',e=>{const f=e.target.files[0];if(f)new GLTFLoader().load(URL.createObjectURL(f),g=>{app.scene.add(g.scene);g.scene.traverse(c=>{if(c.isMesh){
+                c.geometry = BufferGeometryUtils.mergeVertices(c.geometry);
+                c.userData.baseGeometry=c.geometry.clone();c.userData.modifiers=[];app.meshes.push(c);setActiveMeshGlobal(c);
+            }}); app.history.save(app.meshes); });});
+        }
+        init();
+    </script>
+</body>
+</html>
